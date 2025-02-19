@@ -3,3 +3,4 @@ faust.*
 /.FlexComp-wrapped
 /FlexComp
 *.json
+/FlexComp-svg/
