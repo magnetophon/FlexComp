@@ -63,11 +63,10 @@ knee =
                        )):si.smoo;
 
 
-auto_makeup = -15 - (3/4) * thresh;
+auto_makeup = -4.4 - (3/4) * thresh;
 makeup =
     makeupKnob*manualMakeUp
     + auto_makeup * (1-manualMakeUp);
-// ba.selectmulti(0.05/ma.SR,(0, auto_makeup),1-manualMakeUp);
 
 detectorAtt =
     detectorGroup(paramsGroup(
@@ -100,10 +99,10 @@ drive =
                            default, minX, maxX, stepsize))) :si.smoo
 with {
   index = 0;
-  default = 0;
-  minX = 0;
+  default = 13;
+  minX = -60;
   maxX = 60;
-  stepsize = 0.001;
+  stepsize = 0.1;
 };
 saturatorMix =
     outputGroup(paramsGroup(
@@ -111,7 +110,7 @@ saturatorMix =
                            default, minX, maxX, stepsize))) :si.smoo
 with {
   index = 1;
-  default = 0.5;
+  default = 0.42;
   minX = 0;
   maxX = 1;
   stepsize = 0.001;
@@ -143,7 +142,7 @@ compression_gain_db(strength,prePostStrength,thresh,att,rel,knee,sidechainCF,att
       * strength
     : gcMeter
       // * it.interpolate_linear(prePostStrength, 1, strength)
-    : ds.dynamicAttackRelease(attCF,attSens,relMinCF, relMaxCF, relAdaptiveAmount , relPower, attMeter, relMeter)
+    : ds.dynamicAttackRelease(attMinCF, attMaxCF, attAdaptiveAmount, attPower,relMinCF, relMaxCF, relAdaptiveAmount, relPower, attMeter, relMeter)
       // * it.interpolate_linear(prePostStrength, strength, 1)
 with {
   gain_computer(strength,thresh,knee,level) =
@@ -178,7 +177,7 @@ gcMeter =
 attMeter =
     attGroup(metersGroup(
                 holdMinMeter(useHold,
-                             hbargraph("[0] attack speed [unit:Hz]", 0, 24000))));
+                             hbargraph("[0] attack speed [unit:Hz]", 0, 1))));
 relMeter =
     relGroup(metersGroup(
                 holdMinMeter(useHold,
@@ -217,6 +216,54 @@ with {
   stepsize =  0.001;
 };
 
+attMinCF =
+    attGroup(paramsGroup(
+                hslider("[%index] min att speed [scale:log][style:knob]", default, minX, maxX, stepsize)
+              )
+            )
+with {
+  index = 4;
+  default = 13;
+  minX = 0.42;
+  maxX = maxCF;
+  stepsize =  0.001;
+};
+attMaxCF =
+    attGroup(paramsGroup(
+                hslider("[%index] max att speed [scale:log][style:knob]", default, minX, maxX, stepsize)
+              ))
+with {
+  index = 5;
+  default = 690.420;
+  minX = 13;
+  maxX = maxCF;
+  stepsize =  0.001;
+};
+
+
+attAdaptiveAmount =
+    attGroup(paramsGroup(
+                hslider("[%index] att adaptive amount [scale:log][style:knob]", default, minX, maxX, stepsize)
+              ))
+with {
+  index = 6;
+  default = 6.9;
+  minX = 0.001;
+  maxX = 100;
+  stepsize =  0.001;
+};
+
+attPower =
+    attGroup(paramsGroup(
+                1/hslider("[%index] att power [scale:log][style:knob]", default, minX, maxX, stepsize)
+              ))
+with {
+  index = 7;
+  default = 0.042;
+  minX = 0.001;
+  maxX = 10;
+  stepsize =  0.001;
+};
 relMinCF =
     relGroup(paramsGroup(
                 hslider("[%index] min rel speed [scale:log][style:knob]", 0.42, 0.001, 13, 0.001)
@@ -272,7 +319,7 @@ sidechainCF =
                    ))
 with {
   index = 8;
-  default = 240;
+  default = 157;
   minX = 20;
   maxX = 3000;
   stepsize =  1;
@@ -289,7 +336,7 @@ envelope(sidechainCF,att,rel,x) =
 
 
 saturator(x) =
-    aa.softclipQuadratic2(x)*saturatorMix
+    aa.softclipQuadratic2(x)*saturatorMix*0.5
     + x*(1-saturatorMix);
 
 

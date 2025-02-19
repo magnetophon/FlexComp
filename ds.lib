@@ -10,7 +10,7 @@ import("./log_remap.lib");
 
 
 // dynamicAttackRelease(attSens,attCF,relSens,relCF , x) =
-dynamicAttackRelease(attCF,attSens,relMinCF, relMaxCF, relAdaptiveAmount, relPower, attMeter, relMeter, x) =
+dynamicAttackRelease(attMinCF, attMaxCF, attAdaptiveAmount, attPower,relMinCF, relMaxCF, relAdaptiveAmount, relPower, attMeter, relMeter, x) =
   (x:f ~ (_,_) : ! , _)
 with {
   // TODO: make flexible serial config, that changes CF when more elements are in series
@@ -32,6 +32,23 @@ with {
     :min(ma.SR*0.5);
 
   attack =
+    abs(s)
+    * attAdaptiveAmount
+    :max(0):min(1)
+    :pow(
+      attPower
+    )
+    :it.remap(0,1,attMinCF,attMaxCF)
+    : log2lin(attMinCF, attMaxCF)
+    :attach(_<:(_,
+                (
+                  max(attMinCF):min(attMaxCF)
+                  : log2lin(attMinCF, attMaxCF)
+                  : it.remap(attMinCF,attMaxCF,0,1)
+                    // * (prev<x)
+                  :attMeter
+                )));
+  old_attack =
     attCF + attSens * abs(s)
     * ma.SR * .5
     :attach(_<:(_,
