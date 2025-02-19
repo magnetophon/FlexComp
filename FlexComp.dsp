@@ -180,7 +180,7 @@ holdMaxMeter(1,meter) =
 
 GRmeter =
     holdMinMeter(useHold,
-                 hbargraph("GR [unit:dB]", -24, 0));
+                 hbargraph("GR [unit:dB]", -48, 0));
 
 detectorMeterDB =
     detectorGroup(metersGroup(
@@ -191,7 +191,7 @@ detectorMeterDB =
 gcMeter =
     gainComputerGroup(metersGroup(
                          holdMinMeter(useHold,
-                                      hbargraph("[1] gain Computer [unit:dB]", -24, 0))));
+                                      hbargraph("[1] gain Computer [unit:dB]", -48, 0))));
 attMeter =
     attGroup(metersGroup(
                 holdMinMeter(useHold,
