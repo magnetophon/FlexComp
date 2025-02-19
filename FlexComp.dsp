@@ -21,48 +21,78 @@ process =
     FlexComp,FlexComp;
 
 FlexComp(x) =
-    compression_gain_db(1,thresh,att,rel,12,sidechainCF,x)
+    compression_gain_db(strength,prePostStrength,thresh,detectorAtt,detectorRel,knee,sidechainCF, attCF,attSens,relMinCF, relMaxCF, relAdaptiveAmount , relPower, attMeter, relMeter, gcMeter,x)
 
     : GRmeter
       + makeup
       // + drive
     :ba.db2linear*x
+     * dryWet
+     + x*(1-dryWet)
 
      // : saturator
      // * ba.db2linear(-drive*0.9)
-     // : fi.lowpass6e(4000)
      // : aa.softclipQuadratic2
 
-     * 0.25
+     // * 0.25
 
-     // : fi.lowpass6e(4000)
+    : outputMeter
 ;
 
 minAttack = 0.00042;
 maxCF = 20000;
 minCF = 0.001;
 maxRelCF = 80;
+fps  = 15;
+//hslider("FPS", 15, 5, 240, 1);
+maxHold = 192000/fps;
+meter_hold = ma.SR/fps; // assume 15 FPS
+useHold = 1;
 
-thresh = -12 * (1+Dyn*2);
-makeup = 6+18*Dyn;
+thresh =
+    gainComputerGroup(paramsGroup(
+                         hslider("[0]threshold [style:knob][unit:dB]", -20, -42, 12, 0.1)
+                       )):si.smoo;
 
-Dyn =
-    hgroup("[0]",
-           hslider("[%index] Dyn [style:knob]",
-                   default,
-                   minX,
-                   maxX,
-                   stepsize
-                  ))
+strength =
+    gainComputerGroup(paramsGroup(
+                         hslider("[1] strength [style:knob][scale:log]", 1, 0.01, 5, 0.001)
+                       )):si.smoo;
+
+prePostStrength =
+    gainComputerGroup(paramsGroup(
+                         hslider("[2] pre/post strength [style:knob][unit:dB]", 1, 0, 1, 0.001)
+                       )):si.smoo;
+knee =
+    gainComputerGroup(paramsGroup(
+                         hslider("[3]knee [style:knob][unit:dB]", 12, 0, 42, 0.1)
+                       )):si.smoo;
+manualMakeUp =
+    outputGroup(paramsGroup(
+                   checkbox("[0]manual makeup"))):si.smoo;
+
+makeupKnob =
+    outputGroup(paramsGroup(
+                   hslider("[1]makeup [style:knob][unit:dB]", 0, -30, 30 , 0.1))):si.smoo;
+
+dryWet =
+    outputGroup(paramsGroup(
+                   hslider("[2]dry/wet [style:knob]", 1, 0, 1 , 0.1)))
     :si.smoo
-with {
-  index = 0;
-  default = 0.5;
-  minX = 0;
-  maxX = 1;
-  stepsize = 0.001;
-};
-att =
+     * (1-bypass);
+
+bypass =
+    outputGroup(paramsGroup(
+                   checkbox("[3]bypass"))):si.smoo;
+
+
+auto_makeup = -15 - (3/4) * thresh;
+makeup =
+    makeupKnob*manualMakeUp
+    + auto_makeup * (1-manualMakeUp);
+// ba.selectmulti(0.05/ma.SR,(0, auto_makeup),1-manualMakeUp);
+
+detectorAtt =
     detectorGroup(paramsGroup(
                      hslider("[%index] Attack  [scale:log][style:knob]", default, minX, maxX, stepsize)
                    ))
@@ -75,10 +105,10 @@ with {
   stepsize = minAttack;
 };
 
-rel =
-      detectorGroup(paramsGroup(
-                       hslider("[%index] Release [scale:log][style:knob]", default, minX, maxX, stepsize)
-                     ))
+detectorRel =
+    detectorGroup(paramsGroup(
+                     hslider("[%index] Release [scale:log][style:knob]", default, minX, maxX, stepsize)
+                   ))
 with {
   index = 2;
   default = 0.013;
@@ -122,15 +152,16 @@ with {
   stepsize = 0.001;
 };
 
-compression_gain_db(strength,thresh,att,rel,knee,sidechainCF) =
+compression_gain_db(strength,prePostStrength,thresh,att,rel,knee,sidechainCF,attCF,attSens,relMinCF, relMaxCF, relAdaptiveAmount , relPower, attMeter, relMeter, gcMeter) =
     envelope(sidechainCF,att,rel)
     : ba.linear2db
-    : detectorMeter
-      // TODO:
-      // : envelopeMeter
-    : gain_computer(strength,thresh,knee)
+    : detectorMeterDB
+    : gain_computer(1,thresh,knee)
+      * strength
+    : gcMeter
+      // * it.interpolate_linear(prePostStrength, 1, strength)
     : ds.dynamicAttackRelease(attCF,attSens,relMinCF, relMaxCF, relAdaptiveAmount , relPower, attMeter, relMeter)
-
+      // * it.interpolate_linear(prePostStrength, strength, 1)
 with {
   gain_computer(strength,thresh,knee,level) =
       select3((level>(thresh-(knee/2)))+(level>(thresh+(knee/2))),
@@ -140,18 +171,41 @@ with {
       : max(0)*-strength;
 };
 
-GRmeter = hbargraph("GR", -24, 0);
-detectorMeter =
+holdMinMeter(0,meter) = meter;
+holdMinMeter(1,meter) =
+    attach(_<:(_,(ba.slidingMin(meter_hold,maxHold):meter)));
+holdMaxMeter(0,meter) = meter;
+holdMaxMeter(1,meter) =
+    attach(_<:(_,(ba.slidingMax(meter_hold,maxHold):meter)));
+
+GRmeter =
+    holdMinMeter(useHold,
+                 hbargraph("GR [unit:dB]", -24, 0));
+
+detectorMeterDB =
     detectorGroup(metersGroup(
-                     hbargraph("detector", -60, 0)
-                   ));
+                     holdMaxMeter(useHold,
+                                  hbargraph("[1] detector [unit:dB]", -60, 0)
+                                 )));
+
+gcMeter =
+    gainComputerGroup(metersGroup(
+                         holdMinMeter(useHold,
+                                      hbargraph("[1] gain Computer [unit:dB]", -24, 0))));
 attMeter =
     attGroup(metersGroup(
-                hbargraph("[0] speed", 0, 24000)));
+                holdMinMeter(useHold,
+                             hbargraph("[0] attack speed [unit:Hz]", 0, 24000))));
 relMeter =
     relGroup(metersGroup(
-                hbargraph("[1] speed", 0, 1)));
+                holdMinMeter(useHold,
+                             hbargraph("[1] release speed [unit:Hz]", 0, 1))));
 
+outputMeter =
+    outputGroup(metersGroup(
+                   holdMaxMeter(useHold,
+                                attach(_<:(_,(ba.linear2db:hbargraph("[1] output [unit:dB]", -60, 0))))
+                               )));
 attCF =
     attGroup(paramsGroup(
                 hslider("[%index] att CF [scale:log][style:knob]", default, minX, maxX, stepsize)
@@ -259,10 +313,12 @@ saturator(x) =
 
 
 mainGroup(x) = hgroup("[0]",x);
-attGroup(x) = mainGroup(vgroup("[1]attack", x));
-relGroup(x) = mainGroup(vgroup("[2]release", x));
 
 detectorGroup(x) = mainGroup(vgroup("[0]detector", x));
+gainComputerGroup(x) = mainGroup(vgroup("[1]gain computer", x));
+attGroup(x) = mainGroup(vgroup("[2]attack", x));
+relGroup(x) = mainGroup(vgroup("[3]release", x));
+outputGroup(x) = mainGroup(vgroup("[4]output", x));
 
-metersGroup(x) = vgroup("[0]", x);
-paramsGroup(x) = hgroup("[1]", x);
+paramsGroup(x) = hgroup("[0]", x);
+metersGroup(x) = vgroup("[1]", x);
