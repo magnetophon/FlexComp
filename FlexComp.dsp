@@ -295,13 +295,16 @@ saturator(x) =
 
 
 
-mainGroup(x) = hgroup("[0]",x);
+mainGroup(x) = vgroup("[0]",x);
+inputGroup(x) = mainGroup(hgroup("[0] input", x));
+smootherGroup(x) = mainGroup(hgroup("[1] smoother", x));
+outGroup(x) = mainGroup(hgroup("[2] output", x));
 
-detectorGroup(x) = mainGroup(vgroup("[0]detector", x));
-gainComputerGroup(x) = mainGroup(vgroup("[1]gain computer", x));
-attGroup(x) = mainGroup(vgroup("[2]attack", x));
-relGroup(x) = mainGroup(vgroup("[3]release", x));
-outputGroup(x) = mainGroup(vgroup("[4]output", x));
+detectorGroup(x) = inputGroup(vgroup("[0]detector", x));
+gainComputerGroup(x) = inputGroup(vgroup("[1]gain computer", x));
+attGroup(x) = smootherGroup(vgroup("[2]attack", x));
+relGroup(x) = smootherGroup(vgroup("[3]release", x));
+outputGroup(x) = outGroup(vgroup("[4]output", x));
 
 paramsGroup(x) = hgroup("[0]", x);
 metersGroup(x) = vgroup("[1]", x);
