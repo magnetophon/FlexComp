@@ -1,7 +1,7 @@
 declare name "dynamicAttackRelease";
 declare version "0.1";
 declare author "Bart Brouns";
-declare license "MIT";
+declare license "AGPL-3.0-only";
 declare copyright "2025 - 2025, Bart Brouns";
 
 
