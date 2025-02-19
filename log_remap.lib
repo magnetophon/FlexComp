@@ -1,0 +1,21 @@
+declare name "log_remap";
+declare version "0.1";
+declare author "Bart Brouns";
+declare license "MIT";
+declare copyright "2025 - 2025, Bart Brouns";
+
+import("stdfaust.lib");
+
+
+lin2log(minX, maxX,x) =
+  it.remap(
+    minX, maxX, ba.hz2midikey(minX), ba.hz2midikey(maxX),x
+  )
+  : ba.midikey2hz;
+
+log2lin(minX, maxX,x) =
+  ba.hz2midikey(x)
+  :it.remap(
+    ba.hz2midikey(minX), ba.hz2midikey(maxX)
+    ,minX, maxX
+  );

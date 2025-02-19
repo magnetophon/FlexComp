@@ -1,0 +1,60 @@
+declare name "dynamicAttackRelease";
+declare version "0.1";
+declare author "Bart Brouns";
+declare license "MIT";
+declare copyright "2025 - 2025, Bart Brouns";
+
+
+import("stdfaust.lib");
+import("./log_remap.lib");
+
+
+// dynamicAttackRelease(attSens,attCF,relSens,relCF , x) =
+dynamicAttackRelease(attCF,attSens,relMinCF, relMaxCF, relAdaptiveAmount, relPower, attMeter, relMeter, x) =
+  (x:f ~ (_,_) : ! , _)
+with {
+  // TODO: make flexible serial config, that changes CF when more elements are in series
+  f(s,prev,x) =
+    (
+      fi.SVFTPT.BP2(CF, .5 , x)
+      // : SVFTPT.BP2(CF, .5 )
+      // : SVFTPT.BP2(CF, .5 )
+      // : SVFTPT.BP2(CF, .5 )
+    ),(
+    fi.SVFTPT.LP2(CF, .5, x)
+    // : SVFTPT.LP2(CF, .5)
+    // : SVFTPT.LP2(CF, .5)
+    // : SVFTPT.LP2(CF, .5)
+  )
+  with {
+  CF =
+    select2(prev<x ,attack ,release)
+    :min(ma.SR*0.5);
+
+  attack =
+    attCF + attSens * abs(s)
+    * ma.SR * .5
+    :attach(_<:(_,
+                (log2lin(0.001, ma.SR*0.5 )
+                 // * (prev>=x)
+                 :attMeter
+                )));
+  release =
+    abs(s)
+    * relAdaptiveAmount
+    :max(0):min(1)
+    :pow(
+      relPower
+    )
+    :it.remap(0,1,relMinCF,relMaxCF)
+    : log2lin(relMinCF, relMaxCF)
+    :attach(_<:(_,
+                (
+                  max(relMinCF):min(relMaxCF)
+                  : log2lin(relMinCF, relMaxCF)
+                  : it.remap(relMinCF,relMaxCF,0,1)
+                    // * (prev<x)
+                  :relMeter
+                )));
+};
+};
