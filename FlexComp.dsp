@@ -22,20 +22,13 @@ process =
 
 FlexComp(x) =
     compression_gain_db(strength,prePostStrength,thresh,detectorAtt,detectorRel,knee,sidechainCF, attCF,attSens,relMinCF, relMaxCF, relAdaptiveAmount , relPower, attMeter, relMeter, gcMeter,x)
-
     : GRmeter
-      + makeup
-      // + drive
+      + drive
     :ba.db2linear*x
-     * dryWet
-     + x*(1-dryWet)
-
-     // : saturator
-     // * ba.db2linear(-drive*0.9)
-     // : aa.softclipQuadratic2
-
-     // * 0.25
-
+    : saturator
+      * ba.db2linear(-drive + makeup)
+      * dryWet
+      + x*(1-dryWet)
     : outputMeter
 ;
 
@@ -47,7 +40,8 @@ fps  = 15;
 //hslider("FPS", 15, 5, 240, 1);
 maxHold = 192000/fps;
 meter_hold = ma.SR/fps; // assume 15 FPS
-useHold = 1;
+// use hold for meters, so we don't miss anything at low frame rate
+useHold = 0;
 
 thresh =
     gainComputerGroup(paramsGroup(
@@ -67,23 +61,6 @@ knee =
     gainComputerGroup(paramsGroup(
                          hslider("[3]knee [style:knob][unit:dB]", 12, 0, 42, 0.1)
                        )):si.smoo;
-manualMakeUp =
-    outputGroup(paramsGroup(
-                   checkbox("[0]manual makeup"))):si.smoo;
-
-makeupKnob =
-    outputGroup(paramsGroup(
-                   hslider("[1]makeup [style:knob][unit:dB]", 0, -30, 30 , 0.1))):si.smoo;
-
-dryWet =
-    outputGroup(paramsGroup(
-                   hslider("[2]dry/wet [style:knob]", 1, 0, 1 , 0.1)))
-    :si.smoo
-     * (1-bypass);
-
-bypass =
-    outputGroup(paramsGroup(
-                   checkbox("[3]bypass"))):si.smoo;
 
 
 auto_makeup = -15 - (3/4) * thresh;
@@ -113,44 +90,50 @@ with {
   index = 2;
   default = 0.013;
   minX = minAttack;
-  maxX = 0.1;
+  maxX = 1;
   stepsize = minAttack;
 };
 
 drive =
-    hgroup("[1]",
-           hslider("[%index] Drive [style:knob]",
-                   default,
-                   minX,
-                   maxX,
-                   stepsize
-                  )
-          )
-    * 2.4
-    :si.smoo
+    outputGroup(paramsGroup(
+                   hslider("[%index] Drive [style:knob][unit:dB]",
+                           default, minX, maxX, stepsize))) :si.smoo
 with {
-  index = 3;
+  index = 0;
   default = 0;
   minX = 0;
-  maxX = 11;
+  maxX = 60;
   stepsize = 0.001;
 };
-mix =
-    hgroup("[1]",
-           hslider("[%index] Mix [style:knob]",
-                   default,
-                   minX,
-                   maxX,
-                   stepsize
-                  ))
-    :si.smoo
+saturatorMix =
+    outputGroup(paramsGroup(
+                   hslider("[%index] saturator mix [style:knob]",
+                           default, minX, maxX, stepsize))) :si.smoo
 with {
-  index = 4;
+  index = 1;
   default = 0.5;
   minX = 0;
   maxX = 1;
   stepsize = 0.001;
 };
+
+manualMakeUp =
+    outputGroup(paramsGroup(
+                   checkbox("[2]manual makeup"))):si.smoo;
+
+makeupKnob =
+    outputGroup(paramsGroup(
+                   hslider("[3]makeup [style:knob][unit:dB]", 0, -30, 30 , 0.1))):si.smoo;
+
+dryWet =
+    outputGroup(paramsGroup(
+                   hslider("[4]dry/wet [style:knob]", 1, 0, 1 , 0.1)))
+    :si.smoo
+     * (1-bypass);
+
+bypass =
+    outputGroup(paramsGroup(
+                   checkbox("[5]bypass"))):si.smoo;
 
 compression_gain_db(strength,prePostStrength,thresh,att,rel,knee,sidechainCF,attCF,attSens,relMinCF, relMaxCF, relAdaptiveAmount , relPower, attMeter, relMeter, gcMeter) =
     envelope(sidechainCF,att,rel)
@@ -306,8 +289,8 @@ envelope(sidechainCF,att,rel,x) =
 
 
 saturator(x) =
-    aa.softclipQuadratic2(x)*mix
-    + x*(1-mix);
+    aa.softclipQuadratic2(x)*saturatorMix
+    + x*(1-saturatorMix);
 
 
 
