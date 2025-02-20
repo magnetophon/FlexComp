@@ -42,20 +42,16 @@ with {
     : log2lin(attMinCF, attMaxCF)
     :attach(_<:(_,
                 (
-                  max(attMinCF):min(attMaxCF)
-                  : log2lin(attMinCF, attMaxCF)
-                  : it.remap(attMinCF,attMaxCF,0,1)
-                    // * (prev<x)
+                  max(minAtt):min(maxAtt)
+                  : log2lin(minAtt, maxAtt)
+                  : it.remap(minAtt,maxAtt,0,1)
+                    * (prev>=x)
                   :attMeter
-                )));
-  old_attack =
-    attCF + attSens * abs(s)
-    * ma.SR * .5
-    :attach(_<:(_,
-                (log2lin(0.001, ma.SR*0.5 )
-                 // * (prev>=x)
-                 :attMeter
-                )));
+                ))) with {
+    minAtt = min(attMinCF,attMaxCF);
+    maxAtt = max(attMinCF,attMaxCF);
+  };
+
   release =
     abs(s)
     * relAdaptiveAmount
@@ -67,11 +63,24 @@ with {
     : log2lin(relMinCF, relMaxCF)
     :attach(_<:(_,
                 (
-                  max(relMinCF):min(relMaxCF)
-                  : log2lin(relMinCF, relMaxCF)
-                  : it.remap(relMinCF,relMaxCF,0,1)
-                    // * (prev<x)
+                  max(minRel):min(maxRel)
+                  : log2lin(minRel, maxRel)
+                  : it.remap(minRel,maxRel,0,1)
+                    * (prev<x)
                   :relMeter
+                ))) with {
+       minRel = min(relMinCF,relMaxCF);
+       maxRel = max(relMinCF,relMaxCF);
+     };
+
+  old_attack =
+    attCF + attSens * abs(s)
+    * ma.SR * .5
+    :attach(_<:(_,
+                (log2lin(0.001, ma.SR*0.5 )
+                 // * (prev>=x)
+                 :attMeter
                 )));
+
 };
 };

@@ -21,7 +21,7 @@ process =
     FlexComp,FlexComp;
 
 FlexComp(x) =
-    compression_gain_db(strength,prePostStrength,thresh,detectorAtt,detectorRel,knee,sidechainCF, attCF,attSens,relMinCF, relMaxCF, relAdaptiveAmount , relPower, attMeter, relMeter, gcMeter,x)
+    compression_gain_db(strength,thresh,detectorAtt,detectorRel,knee,sidechainCF, attCF,attSens,relMinCF, relMaxCF, relAdaptiveAmount , relPower, attMeter, relMeter, gcMeter,x)
     : GRmeter
       + drive
     :ba.db2linear*x
@@ -53,17 +53,13 @@ strength =
                          hslider("[1] strength [style:knob][scale:log]", 1, 0.01, 5, 0.001)
                        )):si.smoo;
 
-prePostStrength =
-    gainComputerGroup(paramsGroup(
-                         hslider("[2] pre/post strength [style:knob][unit:dB]", 1, 0, 1, 0.001)
-                       )):si.smoo;
 knee =
     gainComputerGroup(paramsGroup(
                          hslider("[3]knee [style:knob][unit:dB]", 12, 0, 42, 0.1)
                        )):si.smoo;
 
 
-auto_makeup = -4.4 - (3/4) * thresh;
+auto_makeup = -4.5 - (3/4) * thresh;
 makeup =
     makeupKnob*manualMakeUp
     + auto_makeup * (1-manualMakeUp);
@@ -96,10 +92,12 @@ with {
 drive =
     outputGroup(paramsGroup(
                    hslider("[%index] Drive [style:knob][unit:dB]",
-                           default, minX, maxX, stepsize))) :si.smoo
+                           default, minX, maxX, stepsize)))
+    :si.smoo
+     - thresh
 with {
   index = 0;
-  default = 13;
+  default = -8.4;
   minX = -60;
   maxX = 60;
   stepsize = 0.1;
@@ -126,7 +124,7 @@ makeupKnob =
 
 dryWet =
     outputGroup(paramsGroup(
-                   hslider("[4]dry/wet [style:knob]", 1, 0, 1 , 0.1)))
+                   hslider("[4]dry/wet [style:knob]", 1, 0, 1 , 0.001)))
     :si.smoo
      * (1-bypass);
 
@@ -134,16 +132,14 @@ bypass =
     outputGroup(paramsGroup(
                    checkbox("[5]bypass"))):si.smoo;
 
-compression_gain_db(strength,prePostStrength,thresh,att,rel,knee,sidechainCF,attCF,attSens,relMinCF, relMaxCF, relAdaptiveAmount , relPower, attMeter, relMeter, gcMeter) =
-    envelope(sidechainCF,att,rel)
+compression_gain_db(strength,thresh,att,rel,knee,sidechainCF,attCF,attSens,relMinCF, relMaxCF, relAdaptiveAmount , relPower, attMeter, relMeter, gcMeter) =
+    detector(sidechainCF,att,rel)
     : ba.linear2db
     : detectorMeterDB
     : gain_computer(1,thresh,knee)
       * strength
     : gcMeter
-      // * it.interpolate_linear(prePostStrength, 1, strength)
     : ds.dynamicAttackRelease(attMinCF, attMaxCF, attAdaptiveAmount, attPower,relMinCF, relMaxCF, relAdaptiveAmount, relPower, attMeter, relMeter)
-      // * it.interpolate_linear(prePostStrength, strength, 1)
 with {
   gain_computer(strength,thresh,knee,level) =
       select3((level>(thresh-(knee/2)))+(level>(thresh+(knee/2))),
@@ -176,7 +172,7 @@ gcMeter =
                                       hbargraph("[1] gain Computer [unit:dB]", -48, 0))));
 attMeter =
     attGroup(metersGroup(
-                holdMinMeter(useHold,
+                holdMaxMeter(useHold,
                              hbargraph("[0] attack speed [unit:Hz]", 0, 1))));
 relMeter =
     relGroup(metersGroup(
@@ -234,7 +230,7 @@ attMaxCF =
               ))
 with {
   index = 5;
-  default = 690.420;
+  default = 4200;
   minX = 13;
   maxX = maxCF;
   stepsize =  0.001;
@@ -247,7 +243,7 @@ attAdaptiveAmount =
               ))
 with {
   index = 6;
-  default = 6.9;
+  default = 0.013;
   minX = 0.001;
   maxX = 100;
   stepsize =  0.001;
@@ -259,7 +255,7 @@ attPower =
               ))
 with {
   index = 7;
-  default = 0.042;
+  default = 0.69;
   minX = 0.001;
   maxX = 10;
   stepsize =  0.001;
@@ -328,7 +324,7 @@ with {
 
 
 
-envelope(sidechainCF,att,rel,x) =
+detector(sidechainCF,att,rel,x) =
     x
     : fi.highpass(1,sidechainCF)
     : an.amp_follower_ar(0,rel)
