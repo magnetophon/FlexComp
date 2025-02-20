@@ -126,7 +126,7 @@ with {
   index = 0;
   default = -8.4;
   minX = -60;
-  maxX = 60;
+  maxX = 30;
   stepsize = 0.1;
 };
 saturatorMix =
@@ -363,9 +363,15 @@ detector(sidechainCF,att,rel) =
 
 
 saturator(x) =
-    aa.softclipQuadratic2(x)*saturatorMix*0.5
-    + x*(1-saturatorMix);
+    x
+    : aa.softclipQuadratic2*saturatorMix*0.5
+      + x*(1-saturatorMix)
+    :fi.svf.bell(HSfreq,HSq,HSgain)
+;
 
+HSfreq = 20000;
+HSq = 0.343;
+HSgain = 9 *pow(saturatorMix,1-saturatorMix);
 
 
 
