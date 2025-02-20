@@ -38,7 +38,9 @@ FlexComp(in) =
             saturator
             * ba.db2linear(-drive + makeup)
             * dryWet))
-    , (si.bus(N):par(i, N, *(1-dryWet))))
+     // Note that the antialiasing functions introduce a delay in the path,
+     // respectively half and one-sample delay for first and second-order functions.
+    , (si.bus(N):par(i, N, _'*(1-dryWet))))
 
     : groupAdd(N)
     : par(i, N, outputMeter)
@@ -56,7 +58,7 @@ fps  = 15;
 maxHold = 192000/fps;
 meter_hold = ma.SR/fps; // assume 15 FPS
 // use hold for meters, so we don't miss anything at low frame rate
-useHold = 0;
+useHold = 1;
 
 thresh =
     gainComputerGroup(paramsGroup(
@@ -365,13 +367,17 @@ detector(sidechainCF,att,rel) =
 saturator(x) =
     x
     : aa.softclipQuadratic2*saturatorMix*0.5
-      + x*(1-saturatorMix)
     :fi.svf.bell(HSfreq,HSq,HSgain)
+     // Note that the antialiasing functions introduce a delay in the path,
+     // respectively half and one-sample delay for first and second-order functions.
+     + x'*(1-saturatorMix)
 ;
 
 HSfreq = 20000;
 HSq = 0.343;
-HSgain = 9 *pow(saturatorMix,1-saturatorMix);
+HSgain =
+    9;
+// 9*pow(saturatorMix,1-saturatorMix);
 
 
 
