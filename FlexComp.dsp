@@ -18,19 +18,34 @@ ds = library("./ds.lib");
 // - add leveler as pre gain and reverse post gain?
 
 process =
-    FlexComp,FlexComp;
+    FlexComp(si.bus(2));
+// FlexComp;
 
-FlexComp(x) =
-    compression_gain_db(strength,thresh,detectorAtt,detectorRel,knee,sidechainCF, attCF,attSens,relMinCF, relMaxCF, relAdaptiveAmount , relPower, attMeter, relMeter, gcMeter,x)
-    : GRmeter
-      + drive
-    :ba.db2linear*x
-    : saturator
-      * ba.db2linear(-drive + makeup)
-      * dryWet
-      + x*(1-dryWet)
-    : outputMeter
-;
+groupMult(N) = ro.interleave(N,2) : par(i,N,*);
+groupAdd(N) = ro.interleave(N,2) : par(i,N,+);
+
+FlexComp(in) =
+    in<:
+    ((((   compression_gain_db(strength,thresh,detectorAtt,detectorRel,knee,sidechainCF, link, attCF,attSens,relMinCF, relMaxCF, relAdaptiveAmount , relPower, attMeter, relMeter, gcMeter,
+                               si.bus(N))
+           : par(i, N,
+                 GRmeter
+                 + drive
+                 :ba.db2linear)
+       ), si.bus(N))
+      : groupMult(N)
+      : par(i, N,
+            saturator
+            * ba.db2linear(-drive + makeup)
+            * dryWet))
+    , (si.bus(N):par(i, N, *(1-dryWet))))
+
+    : groupAdd(N)
+    : par(i, N, outputMeter)
+with {
+  N= outputs(in);
+};
+
 
 minAttack = 0.00042;
 maxCF = 20000;
@@ -41,7 +56,7 @@ fps  = 15;
 maxHold = 192000/fps;
 meter_hold = ma.SR/fps; // assume 15 FPS
 // use hold for meters, so we don't miss anything at low frame rate
-useHold = 1;
+useHold = 0;
 
 thresh =
     gainComputerGroup(paramsGroup(
@@ -57,6 +72,18 @@ knee =
     gainComputerGroup(paramsGroup(
                          hslider("[3]knee [style:knob][unit:dB]", 12, 0, 42, 0.1)
                        )):si.smoo;
+
+link =
+    gainComputerGroup(paramsGroup(
+                         hslider("[%index] link [style:knob]", default, minX, maxX, stepsize)
+                       ))
+with {
+  index = 4;
+  default = 0.5;
+  minX = 0;
+  maxX = 1;
+  stepsize =  0.001;
+};
 
 
 auto_makeup = -6.6 - (3/4) * thresh;
@@ -132,15 +159,20 @@ bypass =
     outputGroup(paramsGroup(
                    checkbox("[5]bypass"))):si.smoo;
 
-compression_gain_db(strength,thresh,att,rel,knee,sidechainCF,attCF,attSens,relMinCF, relMaxCF, relAdaptiveAmount , relPower, attMeter, relMeter, gcMeter) =
-    detector(sidechainCF,att,rel)
-    : ba.linear2db
-    : detectorMeterDB
-    : gain_computer(1,thresh,knee)
-      * strength
-    : gcMeter
-    : ds.dynamicAttackRelease(attMinCF, attMaxCF, attAdaptiveAmount, attPower,relMinCF, relMaxCF, relAdaptiveAmount, relPower, attMeter, relMeter)
+compression_gain_db(strength,thresh,att,rel,knee,sidechainCF, link, attCF,attSens,relMinCF, relMaxCF, relAdaptiveAmount , relPower, attMeter, relMeter, gcMeter,in) =
+    (in)
+    : par(i, N,
+          detector(sidechainCF,att,rel)
+          : ba.linear2db
+          : detectorMeterDB
+          : gain_computer(strength,thresh,knee)
+         )
+      <: (si.bus(N),(ba.parallelMin(N) <: si.bus(N))) : ro.interleave(N,2) : par(i,N,(it.interpolate_linear(link)))
+    : par(i, N,
+          gcMeter
+          : ds.dynamicAttackRelease(attMinCF, attMaxCF, attAdaptiveAmount, attPower,relMinCF, relMaxCF, relAdaptiveAmount, relPower, attMeter, relMeter))
 with {
+  N = outputs(in);
   gain_computer(strength,thresh,knee,level) =
       select3((level>(thresh-(knee/2)))+(level>(thresh+(knee/2))),
               0,
@@ -324,9 +356,8 @@ with {
 
 
 
-detector(sidechainCF,att,rel,x) =
-    x
-    : fi.highpass(1,sidechainCF)
+detector(sidechainCF,att,rel) =
+    fi.highpass(1,sidechainCF)
     : an.amp_follower_ar(0,rel)
     : si.onePoleSwitching(att, 0);
 
