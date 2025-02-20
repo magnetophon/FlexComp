@@ -41,7 +41,7 @@ fps  = 15;
 maxHold = 192000/fps;
 meter_hold = ma.SR/fps; // assume 15 FPS
 // use hold for meters, so we don't miss anything at low frame rate
-useHold = 0;
+useHold = 1;
 
 thresh =
     gainComputerGroup(paramsGroup(
@@ -59,7 +59,7 @@ knee =
                        )):si.smoo;
 
 
-auto_makeup = -4.5 - (3/4) * thresh;
+auto_makeup = -6.6 - (3/4) * thresh;
 makeup =
     makeupKnob*manualMakeUp
     + auto_makeup * (1-manualMakeUp);
@@ -230,7 +230,7 @@ attMaxCF =
               ))
 with {
   index = 5;
-  default = 4200;
+  default = 1300;
   minX = 13;
   maxX = maxCF;
   stepsize =  0.001;
@@ -303,7 +303,7 @@ relPower =
               ))
 with {
   index = 7;
-  default = 0.42;
+  default = 1;
   minX = 0.001;
   maxX = 10;
   stepsize =  0.001;
