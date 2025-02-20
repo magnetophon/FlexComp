@@ -27,7 +27,7 @@ process =
 
 FlexComp(ins) =
     ins<:
-    ((((   compression_gain_db(strength,thresh,detectorAtt,detectorRel,knee,sidechainCF, link, attCF,attSens,relMinCF, relMaxCF, relAdaptiveAmount , relPower, attMeter, relMeter, gcMeter,
+    ((((   compression_gain_db(strength,thresh,detectorAtt,detectorRel,knee,sidechainHP, link, attCF,attSens,relMinCF, relMaxCF, relAdaptiveAmount , relPower, attMeter, relMeter, gcMeter,
                                si.bus(N))
            : par(i, N,
                  GRmeter
@@ -187,10 +187,10 @@ bypass =
     outputGroup(paramsGroup(
                    checkbox("[5]bypass"))):si.smoo;
 
-compression_gain_db(strength,thresh,att,rel,knee,sidechainCF, link, attCF,attSens,relMinCF, relMaxCF, relAdaptiveAmount , relPower, attMeter, relMeter, gcMeter,ins) =
+compression_gain_db(strength,thresh,att,rel,knee,sidechainHP, link, attCF,attSens,relMinCF, relMaxCF, relAdaptiveAmount , relPower, attMeter, relMeter, gcMeter,ins) =
     (ins)
     : par(i, N,
-          detector(sidechainCF,att,rel)
+          detector(sidechainHP,att,rel)
           : ba.linear2db
           : detectorMeterDB
           : gain_computer(strength,thresh,knee)
@@ -373,9 +373,9 @@ with {
   stepsize =  0.001;
 };
 
-sidechainCF =
+sidechainHP =
     detectorGroup(paramsGroup(
-                     hslider("[%index] sidechain CF [scale:log][style:knob]", default, minX, maxX, stepsize)
+                     hslider("[%index] sidechain HP [scale:log][style:knob]", default, minX, maxX, stepsize)
                    ))
 with {
   index = 8;
@@ -436,8 +436,8 @@ with {
 };
 
 
-detector(sidechainCF,att,rel) =
-    fi.highpass(1,sidechainCF)
+detector(sidechainHP,att,rel) =
+    fi.highpass(1,sidechainHP)
     : an.amp_follower_ar(0,rel)
     : si.onePoleSwitching(att, 0);
 
