@@ -18,14 +18,15 @@ ds = library("./ds.lib");
 // - add leveler as pre gain and reverse post gain?
 
 process =
+    // limiter(hbargraph("lim GR", -42, 0), si.bus(2));
     FlexComp(si.bus(2));
 // FlexComp;
 
-groupMult(N) = ro.interleave(N,2) : par(i,N,*);
-groupAdd(N) = ro.interleave(N,2) : par(i,N,+);
 
-FlexComp(in) =
-    in<:
+
+
+FlexComp(ins) =
+    ins<:
     ((((   compression_gain_db(strength,thresh,detectorAtt,detectorRel,knee,sidechainCF, link, attCF,attSens,relMinCF, relMaxCF, relAdaptiveAmount , relPower, attMeter, relMeter, gcMeter,
                                si.bus(N))
            : par(i, N,
@@ -33,20 +34,23 @@ FlexComp(in) =
                  + drive
                  :ba.db2linear)
        ), si.bus(N))
-      : groupMult(N)
+      : limiter(limGRmeter,groupMult(N))
       : par(i, N,
             saturator
             * ba.db2linear(-drive + makeup)
             * dryWet))
      // Note that the antialiasing functions introduce a delay in the path,
      // respectively half and one-sample delay for first and second-order functions.
-    , (si.bus(N):par(i, N, _'*(1-dryWet))))
+     // Another sample of latency for the limiter
+    , (si.bus(N):par(i, N, _@2*(1-dryWet))))
 
     : groupAdd(N)
     : par(i, N, outputMeter)
 with {
-  N= outputs(in);
+  N= outputs(ins);
 };
+groupMult(N) = ro.interleave(N,2) : par(i,N,*);
+groupAdd(N) = ro.interleave(N,2) : par(i,N,+);
 
 
 minAttack = 0.00042;
@@ -118,6 +122,28 @@ with {
   stepsize = minAttack;
 };
 
+limThresh =
+    drive -makeup +
+    limiterGroup(paramsGroup(
+                    hslider("[0] lim thresh[unit:dB][style:knob]", -1, -42, 12, 0.1)));
+limRel =
+    limiterGroup(paramsGroup(
+                    hslider("[1] lim rel [scale:log][unit:s][style:knob]", 0.13, 0.001, 1, 0.001)));
+limKnee =
+    limiterGroup(paramsGroup(
+                    hslider("[2] lim knee[unit:dB][style:knob]", 1, 0, 42, 0.1)));
+
+limLink =
+    limiterGroup(paramsGroup(
+                    hslider("[%index] link [style:knob]", 0, 0, 1, 0.001)
+                  ))
+with {
+  index = 4;
+  default = 0.5;
+  minX = 0;
+  maxX = 1;
+  stepsize =  0.001;
+};
 drive =
     outputGroup(paramsGroup(
                    hslider("[%index] Drive [style:knob][unit:dB]",
@@ -161,8 +187,8 @@ bypass =
     outputGroup(paramsGroup(
                    checkbox("[5]bypass"))):si.smoo;
 
-compression_gain_db(strength,thresh,att,rel,knee,sidechainCF, link, attCF,attSens,relMinCF, relMaxCF, relAdaptiveAmount , relPower, attMeter, relMeter, gcMeter,in) =
-    (in)
+compression_gain_db(strength,thresh,att,rel,knee,sidechainCF, link, attCF,attSens,relMinCF, relMaxCF, relAdaptiveAmount , relPower, attMeter, relMeter, gcMeter,ins) =
+    (ins)
     : par(i, N,
           detector(sidechainCF,att,rel)
           : ba.linear2db
@@ -174,14 +200,15 @@ compression_gain_db(strength,thresh,att,rel,knee,sidechainCF, link, attCF,attSen
           gcMeter
           : ds.dynamicAttackRelease(attMinCF, attMaxCF, attAdaptiveAmount, attPower,relMinCF, relMaxCF, relAdaptiveAmount, relPower, attMeter, relMeter))
 with {
-  N = outputs(in);
-  gain_computer(strength,thresh,knee,level) =
-      select3((level>(thresh-(knee/2)))+(level>(thresh+(knee/2))),
-              0,
-              ((level-thresh+(knee/2)) : pow(2)/(2*max(ma.EPSILON,knee))),
-              (level-thresh))
-      : max(0)*-strength;
+  N = outputs(ins);
 };
+
+gain_computer(strength,thresh,knee,level) =
+    select3((level>(thresh-(knee/2)))+(level>(thresh+(knee/2))),
+            0,
+            ((level-thresh+(knee/2)) : pow(2)/(2*max(ma.EPSILON,knee))),
+            (level-thresh))
+    : max(0)*-strength;
 
 holdMinMeter(0,meter) = meter;
 holdMinMeter(1,meter) =
@@ -203,7 +230,7 @@ detectorMeterDB =
 gcMeter =
     gainComputerGroup(metersGroup(
                          holdMinMeter(useHold,
-                                      hbargraph("[1] gain Computer [unit:dB]", -48, 0))));
+                                      hbargraph("[1] gain Computer [unit:dB]", -42, 0))));
 attMeter =
     attGroup(metersGroup(
                 holdMaxMeter(useHold,
@@ -212,7 +239,10 @@ relMeter =
     relGroup(metersGroup(
                 holdMinMeter(useHold,
                              hbargraph("[1] release speed [unit:Hz]", 0, 1))));
-
+limGRmeter =
+    limiterGroup(metersGroup(
+                    holdMinMeter(useHold,
+                                 hbargraph("[0] lim GR [unit:dB]", -42, 0))));
 outputMeter =
     outputGroup(metersGroup(
                    holdMaxMeter(useHold,
@@ -356,6 +386,54 @@ with {
 };
 
 
+limiter(meter,ins) =
+    ins
+    : si.bus(N)
+      <:(limGR(si.bus(N)),(par(i, N, _')))
+    : groupMult(N)
+with {
+  limGR(ins) =
+      ins
+      : par(i, N,
+            abs
+            : ba.linear2db
+            : gain_computer(1,limThresh,limKnee))
+
+        <: (si.bus(N),(ba.parallelMin(N) <: si.bus(N))) : ro.interleave(N,2) : par(i,N,(it.interpolate_linear(limLink)))
+      : par(i, N,
+            lookAhead
+            : smootherARorder(maxOrder,orderRel, orderAtt, limRel, 0)
+            : meter
+            : ba.db2linear);
+  N = outputs(ins);
+  lookAhead(x) = min(x*0.5 ,x');
+  maxOrder = 4;
+  orderAtt =
+      orderRel;
+  // hslider("order att", 4, 1, maxOrder, 1);
+  orderRel =
+      maxOrder;
+  // hslider("order rel", 8, 1, maxOrder, 1);
+
+  smootherARorder(maxOrder,orderAtt, orderRel, att, rel, xx) =
+      xx : seq(i, maxOrder, loop(i) ~ _)
+  with {
+    loop(i,fb, x) = coeff(i) * fb + (1.0 - coeff(i)) * x
+    with {
+    cutoffCorrection(order) = 1.0 / sqrt(pow(2.0, 1.0 / order) - 1.0);
+    coeff(i) =
+        ba.if(x > fb, attCoeff(i), relCoeff(i) );
+    attCoeff(i) =
+        exp(-TWOPIT * cutoffCorrection(orderAtt) / max(ma.EPSILON, att))
+        * (i<orderAtt);
+    relCoeff(i) =
+        exp(-TWOPIT * cutoffCorrection(orderRel) / max(ma.EPSILON, rel))
+        * (i<orderRel);
+    TWOPIT = 2 * ma.PI * ma.T;
+  };
+  };
+
+};
 
 
 detector(sidechainCF,att,rel) =
@@ -370,8 +448,7 @@ saturator(x) =
     :fi.svf.bell(HSfreq,HSq,HSgain)
      // Note that the antialiasing functions introduce a delay in the path,
      // respectively half and one-sample delay for first and second-order functions.
-     + x'*(1-saturatorMix)
-;
+     + x'*(1-saturatorMix);
 
 HSfreq = 20000;
 HSq = 0.343;
@@ -390,7 +467,8 @@ detectorGroup(x) = inputGroup(vgroup("[0]detector", x));
 gainComputerGroup(x) = inputGroup(vgroup("[1]gain computer", x));
 attGroup(x) = smootherGroup(vgroup("[2]attack", x));
 relGroup(x) = smootherGroup(vgroup("[3]release", x));
-outputGroup(x) = outGroup(vgroup("[4]output", x));
+limiterGroup(x) = outGroup(vgroup("[4]limiter", x));
+outputGroup(x) = outGroup(vgroup("[5]output", x));
 
 paramsGroup(x) = hgroup("[0]", x);
 metersGroup(x) = vgroup("[1]", x);
