@@ -16,7 +16,14 @@ ds = library("./ds.lib");
 // TODO:
 // - make sens not just speed up, but also slow down
 // - add leveler as pre gain and reverse post gain?
+// - use this shape: https://www.desmos.com/calculator/2hxvf9q194
 
+f0 = hslider("freq[scale:log]", 35, 35, 10000, 0.1);
+// Lower bandlimit in Hz
+bw3 = 0.7*ma.SR/2.0-f0;
+// Bandwidth in Hz, 3rd order case
+up_down_tilt(tilt, x) = x:fi.highpass(1, f0):fi.spectral_tilt(3, f0, bw3, tilt);
+tilt = hslider("tilt", 0, 0, 1, 0.01);
 process =
     // limiter(hbargraph("lim GR", -42, 0), si.bus(2));
     FlexComp(si.bus(2));
