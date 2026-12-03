@@ -1,6 +1,7 @@
 faust.*
 /faust-graphs.html
-/.FlexComp-wrapped
+/.*-wrapped
 /FlexComp
 *.json
-/FlexComp-svg/
+/*-svg/
+*.svg
