@@ -5,14 +5,13 @@ declare license "AGPL-3.0-only";
 declare copyright "2025 - 2025, Bart Brouns";
 
 
-// TODO: mu - tilt - antimu - antitilt
-
-
 import("stdfaust.lib");
-
 import("./log_remap.lib");
 ds = library("./ds.lib");
 
+USE_OVERSAMPLING = 1;
+
+// TODO: mu - tilt - antimu - antitilt
 // TODO:
 // - make sens not just speed up, but also slow down
 // - add leveler as pre gain and reverse post gain?
@@ -24,40 +23,38 @@ bw3 = 0.7*ma.SR/2.0-f0;
 // Bandwidth in Hz, 3rd order case
 up_down_tilt(tilt, x) = x:fi.highpass(1, f0):fi.spectral_tilt(3, f0, bw3, tilt);
 tilt = hslider("tilt", 0, 0, 1, 0.01);
-process =
-    // limiter(hbargraph("lim GR", -42, 0), si.bus(2));
-    FlexComp(si.bus(2));
-// FlexComp;
 
 
-
+process = FlexComp(si.bus(2));
 
 FlexComp(ins) =
-    ins<:
-    (((((   compression_gain_db(thresh,detectorAtt,detectorRel,knee,sidechainHP, link, attCF,attSens,relMinCF, relMaxCF, relAdaptiveAmount , relPower, attMeter, relMeter, gcMeter,
-                                si.bus(N))
-           : par(i, N,
-                 GRmeter
-                 + drive
-                 :ba.db2linear)
-       ), si.bus(N))
-      : limiter(limGRmeter,groupMult(N))
-      : ro.interleave(N,2)
-      : par(i, N,
-            saturator
-            * ba.db2linear(-drive + makeup)
-            * dryWet))
+  ins<:
+  (((((   compression_gain_db(thresh,detectorAtt,detectorRel,knee,sidechainHP, link, attCF,attSens,relMinCF, relMaxCF, relAdaptiveAmount , relPower, attMeter, relMeter, gcMeter,
+                              si.bus(N))
+          : par(i, N,
+                GRmeter
+                + drive
+                :ba.db2linear)
+      ), si.bus(N))
+     : limiter(limGRmeter,groupMult(N))
+     : ro.interleave(N,2)
+     : par(i, N,
+           upSample(upFactor,saturator)
+           * ba.db2linear(-drive + makeup)
+           * dryWet))
 
-      // : ro.crossnn(N)
-      // : groupDiv(N)
-     )
-    // Note that the antialiasing functions introduce a delay in the path,
-    // respectively half and one-sample delay for first and second-order functions.
-    // Another sample of latency for the limiter
-  , (si.bus(N):par(i, N, _@2*(1-dryWet)))
-     )
-    : groupAdd(N)
-    : par(i, N, outputMeter)
+    // : ro.crossnn(N)
+    // : groupDiv(N)
+   )
+   // Note that the antialiasing functions introduce a delay in the path,
+   // one "oversampled" sample delay for second-order functions.
+   // Another sample of latency for the limiter
+  , (si.bus(N):par(i, N,
+                   mem
+                   :upSample(upFactor,mem)*(1-dryWet)))
+  )
+  : groupAdd(N)
+  : par(i, N, outputMeter)
 with {
   N= outputs(ins);
 };
@@ -79,24 +76,24 @@ meter_hold = ma.SR/fps; // assume 15 FPS
 useHold = 1;
 
 thresh =
-    gainComputerGroup(paramsGroup(
-                         hslider("[0]threshold [style:knob][unit:dB]", -20, -42, 12, 0.1)
-                       )):si.smoo;
+  gainComputerGroup(paramsGroup(
+                       hslider("[0]threshold [style:knob][unit:dB]", -20, -42, 12, 0.1)
+                     )):si.smoo;
 
 strength =
-    gainComputerGroup(paramsGroup(
-                         hslider("[1] strength [style:knob][scale:log]", 1, 0.01, 5, 0.001)
-                       )):si.smoo;
+  gainComputerGroup(paramsGroup(
+                       hslider("[1] strength [style:knob][scale:log]", 1, 0.01, 5, 0.001)
+                     )):si.smoo;
 
 knee =
-    gainComputerGroup(paramsGroup(
-                         hslider("[3]knee [style:knob][unit:dB]", 12, 0, 42, 0.1)
-                       )):si.smoo;
+  gainComputerGroup(paramsGroup(
+                       hslider("[3]knee [style:knob][unit:dB]", 12, 0, 42, 0.1)
+                     )):si.smoo;
 
 link =
-    gainComputerGroup(paramsGroup(
-                         hslider("[%index] link [style:knob]", default, minX, maxX, stepsize)
-                       ))
+  gainComputerGroup(paramsGroup(
+                       hslider("[%index] link [style:knob]", default, minX, maxX, stepsize)
+                     ))
 with {
   index = 4;
   default = 0.5;
@@ -108,14 +105,14 @@ with {
 
 auto_makeup = -6.6 - (3/4) * thresh;
 makeup =
-    makeupKnob*manualMakeUp
-    + auto_makeup * (1-manualMakeUp);
+  makeupKnob*manualMakeUp
+  + auto_makeup * (1-manualMakeUp);
 
 detectorAtt =
-    detectorGroup(paramsGroup(
-                     hslider("[%index] Attack  [scale:log][style:knob]", default, minX, maxX, stepsize)
-                   ))
-    - minX
+  detectorGroup(paramsGroup(
+                   hslider("[%index] Attack  [scale:log][style:knob]", default, minX, maxX, stepsize)
+                 ))
+  - minX
 with {
   index = 1;
   default = minAttack;
@@ -125,9 +122,9 @@ with {
 };
 
 detectorRel =
-    detectorGroup(paramsGroup(
-                     hslider("[%index] Release [scale:log][style:knob]", default, minX, maxX, stepsize)
-                   ))
+  detectorGroup(paramsGroup(
+                   hslider("[%index] Release [scale:log][style:knob]", default, minX, maxX, stepsize)
+                 ))
 with {
   index = 2;
   default = 0.013;
@@ -137,20 +134,20 @@ with {
 };
 
 limThresh =
-    drive -makeup +
-    limiterGroup(paramsGroup(
-                    hslider("[0] lim thresh[unit:dB][style:knob]", -1, -42, 12, 0.1)));
+  drive -makeup +
+  limiterGroup(paramsGroup(
+                  hslider("[0] lim thresh[unit:dB][style:knob]", -1, -42, 12, 0.1)));
 limRel =
-    limiterGroup(paramsGroup(
-                    hslider("[1] lim rel [scale:log][unit:s][style:knob]", 0.13, 0.001, 1, 0.001)));
+  limiterGroup(paramsGroup(
+                  hslider("[1] lim rel [scale:log][unit:s][style:knob]", 0.13, 0.001, 1, 0.001)));
 limKnee =
-    limiterGroup(paramsGroup(
-                    hslider("[2] lim knee[unit:dB][style:knob]", 1, 0, 42, 0.1)));
+  limiterGroup(paramsGroup(
+                  hslider("[2] lim knee[unit:dB][style:knob]", 1, 0, 42, 0.1)));
 
 limLink =
-    limiterGroup(paramsGroup(
-                    hslider("[%index] link [style:knob]", 0, 0, 1, 0.001)
-                  ))
+  limiterGroup(paramsGroup(
+                  hslider("[%index] link [style:knob]", 0, 0, 1, 0.001)
+                ))
 with {
   index = 4;
   default = 0.5;
@@ -159,11 +156,11 @@ with {
   stepsize =  0.001;
 };
 drive =
-    outputGroup(paramsGroup(
-                   hslider("[%index] Drive [style:knob][unit:dB]",
-                           default, minX, maxX, stepsize)))
-    :si.smoo
-     - thresh
+  outputGroup(paramsGroup(
+                 hslider("[%index] Drive [style:knob][unit:dB]",
+                         default, minX, maxX, stepsize)))
+  :si.smoo
+   - thresh
 with {
   index = 0;
   default = -8.4;
@@ -183,9 +180,9 @@ with {
   stepsize = 0.001;
 };
 saturatorMix =
-    outputGroup(paramsGroup(
-                   hslider("[%index] saturator mix [style:knob]",
-                           default, minX, maxX, stepsize))) :si.smoo
+  outputGroup(paramsGroup(
+                 hslider("[%index] saturator mix [style:knob]",
+                         default, minX, maxX, stepsize))) :si.smoo
 with {
   index = 2;
   default = 0.42;
@@ -193,23 +190,37 @@ with {
   maxX = 1;
   stepsize = 0.001;
 };
+
+upFactor = upFactorRaw(USE_OVERSAMPLING)
+with {
+  upFactorRaw(0) = 1;
+  upFactorRaw(1) =
+    outputGroup(paramsGroup(
+                   pow(2, hslider("[%index] oversampling [style:knob]",
+                                  default, minX, maxX, stepsize))) :int);
+  index = 3;
+  default = 0;
+  minX = 0;
+  maxX = 2;
+  stepsize = 1;
+};
 manualMakeUp =
   outputGroup(paramsGroup(
-                 checkbox("[3]manual makeup"))):si.smoo;
+                 checkbox("[4]manual makeup"))):si.smoo;
 
 makeupKnob =
   outputGroup(paramsGroup(
-                 hslider("[4]makeup [style:knob][unit:dB]", 0, -30, 30 , 0.1))):si.smoo;
+                 hslider("[5]makeup [style:knob][unit:dB]", 0, -30, 30 , 0.1))):si.smoo;
 
 dryWet =
   outputGroup(paramsGroup(
-                 hslider("[5]dry/wet [style:knob]", 1, 0, 1 , 0.001)))
+                 hslider("[6]dry/wet [style:knob]", 1, 0, 1 , 0.001)))
   :si.smoo
    * (1-bypass);
 
 bypass =
   outputGroup(paramsGroup(
-                 checkbox("[6]bypass"))):si.smoo;
+                 checkbox("[7]bypass"))):si.smoo;
 
 compression_gain_db(thresh,att,rel,knee,sidechainHP, link, attCF,attSens,relMinCF, relMaxCF, relAdaptiveAmount , relPower, attMeter, relMeter, gcMeter,ins) =
   (ins)
@@ -481,8 +492,18 @@ saturator(GRdB,x) =
 HSfreq = 20000;
 HSq = 0.343;
 HSgain =
-  9;
+  9*(upFactor==1);
 // 9*pow(saturatorMix,1-saturatorMix);
+
+upSample(factor,proc) = upSampleRaw(USE_OVERSAMPLING) with {
+  upSampleRaw(0) = proc;
+  upSampleRaw(1) = (factor, si.bus(Nin)) : upsampling(par(i, Nin, *(factor) : lp) : proc : par(i, Nout, lp));
+  SRraw = fconstant(int fSamplingFreq, <math.h>);
+  lp = _<:select2(up,_,fi.lowpass6e(19000 * ma.SR / SRraw)):>_;  // 19 kHz at the inner rate 
+  up = factor>1;
+  Nin = inputs(proc);
+  Nout = outputs(proc);
+};
 
 
 
