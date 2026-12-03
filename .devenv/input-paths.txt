@@ -1,0 +1,10 @@
+/home/bart/.config/nixpkgs/overlays
+/home/bart/.config/nixpkgs/overlays.nix
+/home/bart/source/FlexComp/.devenv/bootstrap/bootstrapLib.nix
+/home/bart/source/FlexComp/.devenv/bootstrap/default.nix
+/home/bart/source/FlexComp/.devenv/bootstrap/resolve-lock.nix
+/home/bart/source/FlexComp/.env
+/home/bart/source/FlexComp/devenv.local.nix
+/home/bart/source/FlexComp/devenv.lock
+/home/bart/source/FlexComp/devenv.nix
+/run/user/1001/devenv-57d967c/processes/native-manager.pid
