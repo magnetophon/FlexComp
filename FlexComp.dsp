@@ -34,7 +34,7 @@ process =
 
 FlexComp(ins) =
     ins<:
-    (((((   compression_gain_db(strength,thresh,detectorAtt,detectorRel,knee,sidechainHP, link, attCF,attSens,relMinCF, relMaxCF, relAdaptiveAmount , relPower, attMeter, relMeter, gcMeter,
+    (((((   compression_gain_db(thresh,detectorAtt,detectorRel,knee,sidechainHP, link, attCF,attSens,relMinCF, relMaxCF, relAdaptiveAmount , relPower, attMeter, relMeter, gcMeter,
                                 si.bus(N))
            : par(i, N,
                  GRmeter
@@ -211,18 +211,18 @@ bypass =
   outputGroup(paramsGroup(
                  checkbox("[6]bypass"))):si.smoo;
 
-compression_gain_db(strength,thresh,att,rel,knee,sidechainHP, link, attCF,attSens,relMinCF, relMaxCF, relAdaptiveAmount , relPower, attMeter, relMeter, gcMeter,ins) =
+compression_gain_db(thresh,att,rel,knee,sidechainHP, link, attCF,attSens,relMinCF, relMaxCF, relAdaptiveAmount , relPower, attMeter, relMeter, gcMeter,ins) =
   (ins)
   : par(i, N,
         detector(sidechainHP,att,rel)
         : ba.linear2db
         : detectorMeterDB
-        : gain_computer(strength,thresh,knee)
+        : gain_computer(1,thresh,knee)
        )
     <: (si.bus(N),(ba.parallelMin(N) <: si.bus(N))) : ro.interleave(N,2) : par(i,N,(it.interpolate_linear(link)))
   : par(i, N,
         gcMeter
-        : ds.dynamicAttackRelease(attMinCF, attMaxCF, attAdaptiveAmount, attPower,relMinCF, relMaxCF, relAdaptiveAmount, relPower, attMeter, relMeter))
+        : ds.dynamicAttackRelease(attMinCF, attMaxCF, attAdaptiveAmount, attPower,relMinCF, relMaxCF, relAdaptiveAmount, relPower, attMeter, relMeter)*strength)
 with {
   N = outputs(ins);
 };

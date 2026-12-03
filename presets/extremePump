@@ -20,7 +20,7 @@
 0.0689922 /FlexComp/0x00/smoother/attack/0x00/att_power
 690.42 /FlexComp/0x00/smoother/attack/0x00/max_att_speed
 10.5287 /FlexComp/0x00/smoother/attack/0x00/min_att_speed
-14.2098 /FlexComp/0x00/smoother/release/0x00/max_rel_speed
-0.00789316 /FlexComp/0x00/smoother/release/0x00/min_rel_speed
-6.79204 /FlexComp/0x00/smoother/release/0x00/rel_adaptive_amount
-0.0419179 /FlexComp/0x00/smoother/release/0x00/rel_power
+32.0253 /FlexComp/0x00/smoother/release/0x00/max_rel_speed
+0.0105772 /FlexComp/0x00/smoother/release/0x00/min_rel_speed
+9.0261 /FlexComp/0x00/smoother/release/0x00/rel_adaptive_amount
+0.0314485 /FlexComp/0x00/smoother/release/0x00/rel_power
