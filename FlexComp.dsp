@@ -34,29 +34,36 @@ process =
 
 FlexComp(ins) =
     ins<:
-    ((((   compression_gain_db(strength,thresh,detectorAtt,detectorRel,knee,sidechainHP, link, attCF,attSens,relMinCF, relMaxCF, relAdaptiveAmount , relPower, attMeter, relMeter, gcMeter,
-                               si.bus(N))
+    (((((   compression_gain_db(strength,thresh,detectorAtt,detectorRel,knee,sidechainHP, link, attCF,attSens,relMinCF, relMaxCF, relAdaptiveAmount , relPower, attMeter, relMeter, gcMeter,
+                                si.bus(N))
            : par(i, N,
                  GRmeter
                  + drive
                  :ba.db2linear)
        ), si.bus(N))
       : limiter(limGRmeter,groupMult(N))
+      : ro.interleave(N,2)
       : par(i, N,
             saturator
             * ba.db2linear(-drive + makeup)
             * dryWet))
-     // Note that the antialiasing functions introduce a delay in the path,
-     // respectively half and one-sample delay for first and second-order functions.
-     // Another sample of latency for the limiter
-    , (si.bus(N):par(i, N, _@2*(1-dryWet))))
 
+      // : ro.crossnn(N)
+      // : groupDiv(N)
+     )
+    // Note that the antialiasing functions introduce a delay in the path,
+    // respectively half and one-sample delay for first and second-order functions.
+    // Another sample of latency for the limiter
+  , (si.bus(N):par(i, N, _@2*(1-dryWet)))
+     )
     : groupAdd(N)
     : par(i, N, outputMeter)
 with {
   N= outputs(ins);
 };
+// TODO: generalize:
 groupMult(N) = ro.interleave(N,2) : par(i,N,*);
+groupDiv(N) = ro.interleave(N,2) : par(i,N,/);
 groupAdd(N) = ro.interleave(N,2) : par(i,N,+);
 
 
@@ -164,101 +171,111 @@ with {
   maxX = 30;
   stepsize = 0.1;
 };
+antiLim =
+  outputGroup(paramsGroup(
+                 hslider("[%index] anti lim [style:knob]",
+                         default, minX, maxX, stepsize))) :si.smoo
+with {
+  index = 1;
+  default = 0;
+  minX = 0;
+  maxX = 1;
+  stepsize = 0.001;
+};
 saturatorMix =
     outputGroup(paramsGroup(
                    hslider("[%index] saturator mix [style:knob]",
                            default, minX, maxX, stepsize))) :si.smoo
 with {
-  index = 1;
+  index = 2;
   default = 0.42;
   minX = 0;
   maxX = 1;
   stepsize = 0.001;
 };
-
 manualMakeUp =
-    outputGroup(paramsGroup(
-                   checkbox("[2]manual makeup"))):si.smoo;
+  outputGroup(paramsGroup(
+                 checkbox("[3]manual makeup"))):si.smoo;
 
 makeupKnob =
-    outputGroup(paramsGroup(
-                   hslider("[3]makeup [style:knob][unit:dB]", 0, -30, 30 , 0.1))):si.smoo;
+  outputGroup(paramsGroup(
+                 hslider("[4]makeup [style:knob][unit:dB]", 0, -30, 30 , 0.1))):si.smoo;
 
 dryWet =
-    outputGroup(paramsGroup(
-                   hslider("[4]dry/wet [style:knob]", 1, 0, 1 , 0.001)))
-    :si.smoo
-     * (1-bypass);
+  outputGroup(paramsGroup(
+                 hslider("[5]dry/wet [style:knob]", 1, 0, 1 , 0.001)))
+  :si.smoo
+   * (1-bypass);
 
 bypass =
-    outputGroup(paramsGroup(
-                   checkbox("[5]bypass"))):si.smoo;
+  outputGroup(paramsGroup(
+                 checkbox("[6]bypass"))):si.smoo;
 
 compression_gain_db(strength,thresh,att,rel,knee,sidechainHP, link, attCF,attSens,relMinCF, relMaxCF, relAdaptiveAmount , relPower, attMeter, relMeter, gcMeter,ins) =
-    (ins)
-    : par(i, N,
-          detector(sidechainHP,att,rel)
-          : ba.linear2db
-          : detectorMeterDB
-          : gain_computer(strength,thresh,knee)
-         )
-      <: (si.bus(N),(ba.parallelMin(N) <: si.bus(N))) : ro.interleave(N,2) : par(i,N,(it.interpolate_linear(link)))
-    : par(i, N,
-          gcMeter
-          : ds.dynamicAttackRelease(attMinCF, attMaxCF, attAdaptiveAmount, attPower,relMinCF, relMaxCF, relAdaptiveAmount, relPower, attMeter, relMeter))
+  (ins)
+  : par(i, N,
+        detector(sidechainHP,att,rel)
+        : ba.linear2db
+        : detectorMeterDB
+        : gain_computer(strength,thresh,knee)
+       )
+    <: (si.bus(N),(ba.parallelMin(N) <: si.bus(N))) : ro.interleave(N,2) : par(i,N,(it.interpolate_linear(link)))
+  : par(i, N,
+        gcMeter
+        : ds.dynamicAttackRelease(attMinCF, attMaxCF, attAdaptiveAmount, attPower,relMinCF, relMaxCF, relAdaptiveAmount, relPower, attMeter, relMeter))
 with {
   N = outputs(ins);
 };
 
 gain_computer(strength,thresh,knee,level) =
-    select3((level>(thresh-(knee/2)))+(level>(thresh+(knee/2))),
-            0,
-            ((level-thresh+(knee/2)) : pow(2)/(2*max(ma.EPSILON,knee))),
-            (level-thresh))
-    : max(0)*-strength;
+  select3((level>(thresh-(knee/2)))+(level>(thresh+(knee/2))),
+          0,
+          ((level-thresh+(knee/2)) : pow(2)/(2*max(ma.EPSILON,knee))),
+          (level-thresh))
+  : max(0)*-strength;
 
 holdMinMeter(0,meter) = meter;
 holdMinMeter(1,meter) =
-    attach(_<:(_,(ba.slidingMin(meter_hold,maxHold):meter)));
+  attach(_<:(_,(ba.slidingMin(meter_hold,maxHold):meter)));
 holdMaxMeter(0,meter) = meter;
 holdMaxMeter(1,meter) =
-    attach(_<:(_,(ba.slidingMax(meter_hold,maxHold):meter)));
+  attach(_<:(_,(ba.slidingMax(meter_hold,maxHold):meter)));
 
 GRmeter =
-    holdMinMeter(useHold,
-                 hbargraph("GR [unit:dB]", -48, 0));
+  holdMinMeter(useHold,
+               hbargraph("GR [unit:dB]", -48, 0));
 
 detectorMeterDB =
-    detectorGroup(metersGroup(
-                     holdMaxMeter(useHold,
-                                  hbargraph("[1] detector [unit:dB]", -60, 0)
-                                 )));
+  detectorGroup(metersGroup(
+                   holdMaxMeter(useHold,
+                                hbargraph("[1] detector [unit:dB]", -60, 0)
+                               )));
 
 gcMeter =
-    gainComputerGroup(metersGroup(
-                         holdMinMeter(useHold,
-                                      hbargraph("[1] gain Computer [unit:dB]", -42, 0))));
+  gainComputerGroup(metersGroup(
+                       holdMinMeter(useHold,
+                                    hbargraph("[1] gain Computer [unit:dB]", -42, 0))));
 attMeter =
-    attGroup(metersGroup(
-                holdMaxMeter(useHold,
-                             hbargraph("[0] attack speed [unit:Hz]", 0, 1))));
+  attGroup(metersGroup(
+              holdMaxMeter(useHold,
+                           hbargraph("[0] attack speed [unit:Hz]", 0, 1))));
 relMeter =
-    relGroup(metersGroup(
-                holdMinMeter(useHold,
-                             hbargraph("[1] release speed [unit:Hz]", 0, 1))));
+  relGroup(metersGroup(
+              holdMinMeter(useHold,
+                           hbargraph("[1] release speed [unit:Hz]", 0, 1))));
 limGRmeter =
-    limiterGroup(metersGroup(
-                    holdMinMeter(useHold,
-                                 hbargraph("[0] lim GR [unit:dB]", -42, 0))));
+  limiterGroup(metersGroup(
+                  holdMinMeter(useHold,
+                               hbargraph("[0] lim GR [unit:dB]", -42, 0))));
 outputMeter =
-    outputGroup(metersGroup(
-                   holdMaxMeter(useHold,
-                                attach(_<:(_,(ba.linear2db:hbargraph("[1] output [unit:dB]", -60, 0))))
-                               )));
+  outputGroup(metersGroup(
+                 holdMaxMeter(useHold,
+                              attach(_<:(_,(ba.linear2db:hbargraph("[1] output [unit:dB]", -60, 0))))
+                             )));
 attCF =
-    attGroup(paramsGroup(
-                hslider("[%index] att CF [scale:log][style:knob]", default, minX, maxX, stepsize)
-              ))
+  attGroup(paramsGroup(
+              hslider("[%index] att CF [scale:log][style:knob]", default, minX, maxX, stepsize)
+            ))
 with {
   index = 2;
   default = 0.013;
@@ -268,12 +285,12 @@ with {
 };
 
 attSens =
-    attGroup(paramsGroup(
+  attGroup(paramsGroup(
 
-                hslider("[%index] att sens [scale:log][style:knob]", default, minX, maxX, stepsize)
-                -offset
-              ))
-    * 0.04
+              hslider("[%index] att sens [scale:log][style:knob]", default, minX, maxX, stepsize)
+              -offset
+            ))
+  * 0.04
 with {
   index = 3;
   default = 0.303;
@@ -284,10 +301,10 @@ with {
 };
 
 attMinCF =
-    attGroup(paramsGroup(
-                hslider("[%index] min att speed [scale:log][style:knob]", default, minX, maxX, stepsize)
-              )
+  attGroup(paramsGroup(
+              hslider("[%index] min att speed [scale:log][style:knob]", default, minX, maxX, stepsize)
             )
+          )
 with {
   index = 4;
   default = 13;
@@ -296,9 +313,9 @@ with {
   stepsize =  0.001;
 };
 attMaxCF =
-    attGroup(paramsGroup(
-                hslider("[%index] max att speed [scale:log][style:knob]", default, minX, maxX, stepsize)
-              ))
+  attGroup(paramsGroup(
+              hslider("[%index] max att speed [scale:log][style:knob]", default, minX, maxX, stepsize)
+            ))
 with {
   index = 5;
   default = 1300;
@@ -309,9 +326,9 @@ with {
 
 
 attAdaptiveAmount =
-    attGroup(paramsGroup(
-                hslider("[%index] att adaptive amount [scale:log][style:knob]", default, minX, maxX, stepsize)
-              ))
+  attGroup(paramsGroup(
+              hslider("[%index] att adaptive amount [scale:log][style:knob]", default, minX, maxX, stepsize)
+            ))
 with {
   index = 6;
   default = 0.013;
@@ -321,9 +338,9 @@ with {
 };
 
 attPower =
-    attGroup(paramsGroup(
-                1/hslider("[%index] att power [scale:log][style:knob]", default, minX, maxX, stepsize)
-              ))
+  attGroup(paramsGroup(
+              1/hslider("[%index] att power [scale:log][style:knob]", default, minX, maxX, stepsize)
+            ))
 with {
   index = 7;
   default = 0.69;
@@ -332,10 +349,10 @@ with {
   stepsize =  0.001;
 };
 relMinCF =
-    relGroup(paramsGroup(
-                hslider("[%index] min rel speed [scale:log][style:knob]", 0.42, 0.001, 13, 0.001)
-              )
+  relGroup(paramsGroup(
+              hslider("[%index] min rel speed [scale:log][style:knob]", 0.42, 0.001, 13, 0.001)
             )
+          )
 with {
   index = 4;
   default = 0.42;
@@ -344,9 +361,9 @@ with {
   stepsize =  0.001;
 };
 relMaxCF =
-    relGroup(paramsGroup(
-                hslider("[%index] max rel speed [scale:log][style:knob]", 4.2, 0.01, 42, 0.001)
-              ))
+  relGroup(paramsGroup(
+              hslider("[%index] max rel speed [scale:log][style:knob]", 4.2, 0.01, 42, 0.001)
+            ))
 with {
   index = 5;
   default = 1;
@@ -357,9 +374,9 @@ with {
 
 
 relAdaptiveAmount =
-    relGroup(paramsGroup(
-                hslider("[%index] rel adaptive amount [scale:log][style:knob]", default, minX, maxX, stepsize)
-              ))
+  relGroup(paramsGroup(
+              hslider("[%index] rel adaptive amount [scale:log][style:knob]", default, minX, maxX, stepsize)
+            ))
 with {
   index = 6;
   default = 0.069;
@@ -369,9 +386,9 @@ with {
 };
 
 relPower =
-    relGroup(paramsGroup(
-                1/hslider("[%index] rel power [scale:log][style:knob]", default, minX, maxX, stepsize)
-              ))
+  relGroup(paramsGroup(
+              1/hslider("[%index] rel power [scale:log][style:knob]", default, minX, maxX, stepsize)
+            ))
 with {
   index = 7;
   default = 1;
@@ -381,9 +398,9 @@ with {
 };
 
 sidechainHP =
-    detectorGroup(paramsGroup(
-                     hslider("[%index] sidechain HP [scale:log][style:knob]", default, minX, maxX, stepsize)
-                   ))
+  detectorGroup(paramsGroup(
+                   hslider("[%index] sidechain HP [scale:log][style:knob]", default, minX, maxX, stepsize)
+                 ))
 with {
   index = 8;
   default = 157;
@@ -394,48 +411,49 @@ with {
 
 
 limiter(meter,ins) =
-    ins
-    : si.bus(N)
-      <:(limGR(si.bus(N)),(par(i, N, _')))
-    : groupMult(N)
+  ins
+  : si.bus(N)
+    <:(limGRdB(si.bus(N)),(par(i, N, _')))
+  :((si.bus(N)<:(si.bus(N),par(i, N, ba.db2linear))), si.bus(N))
+  : ( si.bus(N) , groupMult(N))
 with {
-  limGR(ins) =
-      ins
-      : par(i, N,
-            abs
-            : ba.linear2db
-            : gain_computer(1,limThresh,limKnee))
+  limGRdB(ins) =
+    ins
+    : par(i, N,
+          abs
+          : ba.linear2db
+          : gain_computer(1,limThresh,limKnee))
 
-        <: (si.bus(N),(ba.parallelMin(N) <: si.bus(N))) : ro.interleave(N,2) : par(i,N,(it.interpolate_linear(limLink)))
-      : par(i, N,
-            lookAhead
-            : smootherARorder(maxOrder,orderRel, orderAtt, limRel, 0)
-            : meter
-            : ba.db2linear);
+      <: (si.bus(N),(ba.parallelMin(N) <: si.bus(N))) : ro.interleave(N,2) : par(i,N,(it.interpolate_linear(limLink)))
+    : par(i, N,
+          lookAhead
+          : smootherARorder(maxOrder,orderRel, orderAtt, limRel, 0)
+          : meter
+         );
   N = outputs(ins);
   lookAhead(x) = min(x*0.5 ,x');
   maxOrder = 4;
   orderAtt =
-      orderRel;
+    orderRel;
   // hslider("order att", 4, 1, maxOrder, 1);
   orderRel =
-      maxOrder;
+    maxOrder;
   // hslider("order rel", 8, 1, maxOrder, 1);
 
   smootherARorder(maxOrder,orderAtt, orderRel, att, rel, xx) =
-      xx : seq(i, maxOrder, loop(i) ~ _)
+    xx : seq(i, maxOrder, loop(i) ~ _)
   with {
     loop(i,fb, x) = coeff(i) * fb + (1.0 - coeff(i)) * x
     with {
     cutoffCorrection(order) = 1.0 / sqrt(pow(2.0, 1.0 / order) - 1.0);
     coeff(i) =
-        ba.if(x > fb, attCoeff(i), relCoeff(i) );
+      ba.if(x > fb, attCoeff(i), relCoeff(i) );
     attCoeff(i) =
-        exp(-TWOPIT * cutoffCorrection(orderAtt) / max(ma.EPSILON, att))
-        * (i<orderAtt);
+      exp(-TWOPIT * cutoffCorrection(orderAtt) / max(ma.EPSILON, att))
+      * (i<orderAtt);
     relCoeff(i) =
-        exp(-TWOPIT * cutoffCorrection(orderRel) / max(ma.EPSILON, rel))
-        * (i<orderRel);
+      exp(-TWOPIT * cutoffCorrection(orderRel) / max(ma.EPSILON, rel))
+      * (i<orderRel);
     TWOPIT = 2 * ma.PI * ma.T;
   };
   };
@@ -444,23 +462,26 @@ with {
 
 
 detector(sidechainHP,att,rel) =
-    fi.highpass(1,sidechainHP)
-    : an.amp_follower_ar(0,rel)
-    : si.onePoleSwitching(att, 0);
+  fi.highpass(1,sidechainHP)
+  : an.amp_follower_ar(0,rel)
+  : si.onePoleSwitching(att, 0);
 
 
-saturator(x) =
-    x
-    : aa.softclipQuadratic2*saturatorMix*0.5
-    :fi.svf.bell(HSfreq,HSq,HSgain)
-     // Note that the antialiasing functions introduce a delay in the path,
-     // respectively half and one-sample delay for first and second-order functions.
-     + x'*(1-saturatorMix);
+saturator(GRdB,x) =
+  x
+  : aa.softclipQuadratic2*saturatorMix*0.5*antiLimGR
+  :fi.svf.bell(HSfreq,HSq,HSgain)
+   // Note that the antialiasing functions introduce a delay in the path,
+   // respectively half and one-sample delay for first and second-order functions.
+   + x'*(1-saturatorMix) with {
+  antiLimGR = ba.db2linear(GRdB*(0-antiLim));
+};
+
 
 HSfreq = 20000;
 HSq = 0.343;
 HSgain =
-    9;
+  9;
 // 9*pow(saturatorMix,1-saturatorMix);
 
 
