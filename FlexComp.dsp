@@ -39,7 +39,8 @@ FlexComp(ins) =
      : limiter(limGRmeter,groupMult(N))
      : ro.interleave(N,2)
      : par(i, N,
-           upSample(upFactor,saturator)
+           upSample(upFactor,isaturator(upFactor))
+           // upSample(upFactor,saturator)
            * ba.db2linear(-drive + makeup)
            * dryWet))
 
@@ -50,13 +51,16 @@ FlexComp(ins) =
    // one "oversampled" sample delay for second-order functions.
    // Another sample of latency for the limiter
   , (si.bus(N):par(i, N,
-                   mem
-                   :upSample(upFactor,mem)*(1-dryWet)))
+                   _@2:lp:lp
+                          // mem:upSample(upFactor,mem)
+                   *(1-dryWet)))
   )
   : groupAdd(N)
   : par(i, N, outputMeter)
 with {
   N= outputs(ins);
+  lp = _<:select2(up,_,fi.lowpass6e(19000)):>_;  // 19 kHz at the inner rate 
+  up = upFactor>1;
 };
 // TODO: generalize:
 groupMult(N) = ro.interleave(N,2) : par(i,N,*);
@@ -477,13 +481,23 @@ detector(sidechainHP,att,rel) =
   : an.amp_follower_ar(0,rel)
   : si.onePoleSwitching(att, 0);
 
+isaturator(factor,GRdB,x) =
+  (x
+   // The second order antialiasing functions introduce a one-sample delay in the path
+   // "factor" samples in the oversampled domain, corresponds to one sample in the regular domain
+   : aa.softclipQuadratic2*saturatorMix*0.5*antiLimGR
+     // so together with the @(factor-1), this equals 1 sample in the regular domain
+   : fi.svf.bell(HSfreq,HSq,HSgain))@(factor-1)
+  + (x@factor)*(1-saturatorMix)
+with {
+  antiLimGR = ba.db2linear(GRdB*(0-antiLim));
+};
 
 saturator(GRdB,x) =
   x
   : aa.softclipQuadratic2*saturatorMix*0.5*antiLimGR
   :fi.svf.bell(HSfreq,HSq,HSgain)
-   // Note that the antialiasing functions introduce a delay in the path,
-   // respectively half and one-sample delay for first and second-order functions.
+   // The second order antialiasing functions introduce a one-sample delay in the path
    + x'*(1-saturatorMix) with {
   antiLimGR = ba.db2linear(GRdB*(0-antiLim));
 };
