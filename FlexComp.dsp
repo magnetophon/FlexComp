@@ -115,7 +115,7 @@ makeup =
 
 detectorAtt =
   detectorGroup(paramsGroup(
-                   hslider("[%index] Attack  [scale:log][style:knob]", default, minX, maxX, stepsize)
+                   hslider("[%index] attack  [scale:log][style:knob]", default, minX, maxX, stepsize)
                  ))
   - minX
 with {
@@ -128,7 +128,7 @@ with {
 
 detectorRel =
   detectorGroup(paramsGroup(
-                   hslider("[%index] Release [scale:log][style:knob]", default, minX, maxX, stepsize)
+                   hslider("[%index] release [scale:log][style:knob]", default, minX, maxX, stepsize)
                  ))
 with {
   index = 2;
@@ -140,19 +140,19 @@ with {
 
 limThresh =
   drive -makeup +
-  limiterGroup(paramsGroup(
-                  hslider("[0] lim thresh[unit:dB][style:knob]", -1, -42, 12, 0.1)));
+  limiterGroup(
+    hslider("[0] lim thresh[unit:dB][style:knob]", -1, -42, 12, 0.1));
 limRel =
-  limiterGroup(paramsGroup(
-                  hslider("[1] lim rel [scale:log][unit:s][style:knob]", 0.13, 0.001, 1, 0.001)));
+  limiterGroup(
+    hslider("[1] lim rel [scale:log][unit:s][style:knob]", 0.13, 0.001, 1, 0.001));
 limKnee =
-  limiterGroup(paramsGroup(
-                  hslider("[2] lim knee[unit:dB][style:knob]", 1, 0, 42, 0.1)));
+  limiterGroup(
+    hslider("[2] lim knee[unit:dB][style:knob]", 1, 0, 42, 0.1));
 
 limLink =
-  limiterGroup(paramsGroup(
-                  hslider("[%index] link [style:knob]", 0, 0, 1, 0.001)
-                ))
+  limiterGroup(
+    hslider("[%index] link [style:knob]", 0, 0, 1, 0.001)
+                )
 with {
   index = 4;
   default = 0.5;
@@ -161,9 +161,9 @@ with {
   stepsize =  0.001;
 };
 drive =
-  outputGroup(paramsGroup(
-                 hslider("[%index] Drive [style:knob][unit:dB]",
-                         default, minX, maxX, stepsize)))
+  saturatorGroup(
+    hslider("[%index] drive [style:knob][unit:dB]",
+                         default, minX, maxX, stepsize))
   :si.smoo
    - thresh
 with {
@@ -174,9 +174,9 @@ with {
   stepsize = 0.1;
 };
 antiLim =
-  outputGroup(paramsGroup(
-                 hslider("[%index] anti lim [style:knob]",
-                         default, minX, maxX, stepsize))) :si.smoo
+  saturatorGroup(
+    hslider("[%index] anti lim [style:knob]",
+                         default, minX, maxX, stepsize)) :si.smoo
 with {
   index = 1;
   default = 0;
@@ -185,9 +185,9 @@ with {
   stepsize = 0.001;
 };
 saturatorMix =
-  outputGroup(paramsGroup(
-                 hslider("[%index] saturator mix [style:knob]",
-                         default, minX, maxX, stepsize))) :si.smoo
+  saturatorGroup(
+    hslider("[%index] saturator mix [style:knob]",
+                         default, minX, maxX, stepsize)) :si.smoo
 with {
   index = 2;
   default = 0.42;
@@ -200,9 +200,9 @@ upFactor = upFactorRaw(USE_OVERSAMPLING)
 with {
   upFactorRaw(0) = 1;
   upFactorRaw(1) =
-    outputGroup(paramsGroup(
-                   pow(2, hslider("[%index] oversampling [style:knob]",
-                                  default, minX, maxX, stepsize))) :int);
+    saturatorGroup(
+      pow(2, hslider("[%index] oversampling [style:knob]",
+                                  default, minX, maxX, stepsize)) :int);
   index = 3;
   default = 0;
   minX = 0;
@@ -210,22 +210,22 @@ with {
   stepsize = 1;
 };
 manualMakeUp =
-  outputGroup(paramsGroup(
-                 checkbox("[4]manual makeup"))):si.smoo;
+  mixerGroup(
+    checkbox("[4]manual makeup")):si.smoo;
 
 makeupKnob =
-  outputGroup(paramsGroup(
-                 hslider("[5]makeup [style:knob][unit:dB]", 0, -30, 30 , 0.1))):si.smoo;
+  mixerGroup(
+    hslider("[5]makeup [style:knob][unit:dB]", 0, -30, 30 , 0.1)):si.smoo;
 
 dryWet =
-  outputGroup(paramsGroup(
-                 hslider("[6]dry/wet [style:knob]", 1, 0, 1 , 0.001)))
+  mixerGroup(
+    hslider("[6]dry/wet [style:knob]", 1, 0, 1 , 0.001))
   :si.smoo
    * (1-bypass);
 
 bypass =
-  outputGroup(paramsGroup(
-                 checkbox("[7]bypass"))):si.smoo;
+  mixerGroup(
+    checkbox("[7]bypass")):si.smoo;
 
 compression_gain_db(thresh,att,rel,knee,sidechainHP, link, attCF,attSens,relMinCF, relMaxCF, relAdaptiveAmount , relPower, attMeter, relMeter, gcMeter,ins) =
   (ins)
@@ -280,14 +280,14 @@ relMeter =
               holdMinMeter(useHold,
                            hbargraph("[1] release speed [unit:Hz]", 0, 1))));
 limGRmeter =
-  limiterGroup(metersGroup(
-                  holdMinMeter(useHold,
-                               hbargraph("[0] lim GR [unit:dB]", -42, 0))));
+  outGroup(metersGroup(metersGroup(
+                          holdMinMeter(useHold,
+                                       hbargraph("[0] lim GR [unit:dB]", -42, 0)))));
 outputMeter =
-  outputGroup(metersGroup(
-                 holdMaxMeter(useHold,
+  outGroup(satMixGroup(metersGroup(
+                          holdMaxMeter(useHold,
                               attach(_<:(_,(ba.linear2db:hbargraph("[1] output [unit:dB]", -60, 0))))
-                             )));
+                                      ))));
 attCF =
   attGroup(paramsGroup(
               hslider("[%index] att CF [scale:log][style:knob]", default, minX, maxX, stepsize)
@@ -523,8 +523,12 @@ detectorGroup(x) = inputGroup(vgroup("[0]detector", x));
 gainComputerGroup(x) = inputGroup(vgroup("[1]gain computer", x));
 attGroup(x) = smootherGroup(vgroup("[2]attack", x));
 relGroup(x) = smootherGroup(vgroup("[3]release", x));
-limiterGroup(x) = outGroup(vgroup("[4]limiter", x));
-outputGroup(x) = outGroup(vgroup("[5]output", x));
+limiterGroup(x) = outGroup(metersGroup(paramsGroup(hgroup("[4]limiter", x))));
+saturatorGroup(x) = outGroup(satMixGroup(paramsGroup(hgroup("[5]saturator", x))));
+mixerGroup(x) = outGroup(satMixGroup(paramsGroup(hgroup("[6]mixer", x))));
 
 paramsGroup(x) = hgroup("[0]", x);
 metersGroup(x) = vgroup("[1]", x);
+
+satMixGroup(x) = vgroup("[9]", x);
+
