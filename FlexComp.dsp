@@ -43,8 +43,6 @@ FlexComp(ins) =
            * ba.db2linear(-drive + makeup)
            * dryWet))
 
-    // : ro.crossnn(N)
-    // : groupDiv(N)
    )
   , (si.bus(N):par(i, N,
                    // The second order antialiasing functions introduce a one-sample delay in the path
@@ -63,10 +61,10 @@ with {
   lp = _<:select2(up,_,fi.lowpass6e(19000)):>_;  // 19 kHz at the inner rate 
   up = upFactor>1;
 };
-// TODO: generalize:
-groupMult(N) = ro.interleave(N,2) : par(i,N,*);
-groupDiv(N) = ro.interleave(N,2) : par(i,N,/);
-groupAdd(N) = ro.interleave(N,2) : par(i,N,+);
+
+groupOp(N,op) = ro.interleave(N,2) : par(i,N,op);
+groupMult(N) = groupOp(N,*);
+groupAdd(N) = groupOp(N,+);
 
 
 minAttack = 0.00042;
