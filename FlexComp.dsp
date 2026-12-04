@@ -58,8 +58,6 @@ FlexComp(ins) =
   : par(i, N, outputMeter)
 with {
   N= outputs(ins);
-  lp = _<:select2(up,_,fi.lowpass6e(19000)):>_;  // 19 kHz at the inner rate 
-  up = upFactor>1;
 };
 
 groupOp(N,op) = ro.interleave(N,2) : par(i,N,op);
