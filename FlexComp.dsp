@@ -152,7 +152,7 @@ limKnee =
 limLink =
   limiterGroup(
     hslider("[%index] link [style:knob]", 0, 0, 1, 0.001)
-                )
+  )
 with {
   index = 4;
   default = 0.5;
@@ -163,7 +163,7 @@ with {
 drive =
   saturatorGroup(
     hslider("[%index] drive [style:knob][unit:dB]",
-                         default, minX, maxX, stepsize))
+            default, minX, maxX, stepsize))
   :si.smoo
    - thresh
 with {
@@ -176,7 +176,7 @@ with {
 antiLim =
   saturatorGroup(
     hslider("[%index] anti lim [style:knob]",
-                         default, minX, maxX, stepsize)) :si.smoo
+            default, minX, maxX, stepsize)) :si.smoo
 with {
   index = 1;
   default = 0;
@@ -187,7 +187,7 @@ with {
 saturatorMix =
   saturatorGroup(
     hslider("[%index] saturator mix [style:knob]",
-                         default, minX, maxX, stepsize)) :si.smoo
+            default, minX, maxX, stepsize)) :si.smoo
 with {
   index = 2;
   default = 0.42;
@@ -202,7 +202,7 @@ with {
   upFactorRaw(1) =
     saturatorGroup(
       pow(2, hslider("[%index] oversampling [style:knob]",
-                                  default, minX, maxX, stepsize)) :int);
+                     default, minX, maxX, stepsize)) :int);
   index = 3;
   default = 0;
   minX = 0;
@@ -286,7 +286,7 @@ limGRmeter =
 outputMeter =
   outGroup(satMixGroup(metersGroup(
                           holdMaxMeter(useHold,
-                              attach(_<:(_,(ba.linear2db:hbargraph("[1] output [unit:dB]", -60, 0))))
+                                       attach(_<:(_,(ba.linear2db:hbargraph("[1] output [unit:dB]", -60, 0))))
                                       ))));
 attCF =
   attGroup(paramsGroup(
