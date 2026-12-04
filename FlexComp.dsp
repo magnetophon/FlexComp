@@ -39,20 +39,21 @@ FlexComp(ins) =
      : limiter(limGRmeter,groupMult(N))
      : ro.interleave(N,2)
      : par(i, N,
-           upSample(upFactor,isaturator(upFactor))
-           // upSample(upFactor,saturator)
+           upSample(upFactor,saturator(upFactor))
            * ba.db2linear(-drive + makeup)
            * dryWet))
 
     // : ro.crossnn(N)
     // : groupDiv(N)
    )
-   // Note that the antialiasing functions introduce a delay in the path,
-   // one "oversampled" sample delay for second-order functions.
-   // Another sample of latency for the limiter
   , (si.bus(N):par(i, N,
-                   _@2:lp:lp
-                          // mem:upSample(upFactor,mem)
+                   // The second order antialiasing functions introduce a one-sample delay in the path
+                   // Another sample of latency for the limiter
+                   // "factor" samples in the oversampled domain, corresponds to one sample in the regular domain
+                   // we can't just _@2 because then we are missing the lp
+                   // we also can't _@2:lp:lp
+                   // because the upsamples lp is different from the non upsampled one
+                   upSample(upFactor,_@(2*upFactor))
                    *(1-dryWet)))
   )
   : groupAdd(N)
@@ -481,7 +482,7 @@ detector(sidechainHP,att,rel) =
   : an.amp_follower_ar(0,rel)
   : si.onePoleSwitching(att, 0);
 
-isaturator(factor,GRdB,x) =
+saturator(factor,GRdB,x) =
   (x
    // The second order antialiasing functions introduce a one-sample delay in the path
    // "factor" samples in the oversampled domain, corresponds to one sample in the regular domain
@@ -493,14 +494,6 @@ with {
   antiLimGR = ba.db2linear(GRdB*(0-antiLim));
 };
 
-saturator(GRdB,x) =
-  x
-  : aa.softclipQuadratic2*saturatorMix*0.5*antiLimGR
-  :fi.svf.bell(HSfreq,HSq,HSgain)
-   // The second order antialiasing functions introduce a one-sample delay in the path
-   + x'*(1-saturatorMix) with {
-  antiLimGR = ba.db2linear(GRdB*(0-antiLim));
-};
 
 
 HSfreq = 20000;
