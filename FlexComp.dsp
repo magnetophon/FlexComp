@@ -113,7 +113,7 @@ detectorAtt =
   detectorGroup(paramsGroup(
                    hslider("[%index] attack  [scale:log][style:knob]", default, minX, maxX, stepsize)
                  ))
-  - minX
+  - minX*0.5
 with {
   index = 1;
   default = minAttack;
